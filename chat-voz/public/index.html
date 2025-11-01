@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat con Voz</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #36393f;
+            color: #dcddde;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #login-screen {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .login-box {
+            background: #2f3136;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+
+        .login-box h1 {
+            margin-bottom: 30px;
+            color: #fff;
+        }
+
+        .login-box input {
+            width: 100%;
+            padding: 15px;
+            margin-bottom: 15px;
+            border: none;
+            border-radius: 5px;
+            background: #40444b;
+            color: #fff;
+            font-size: 16px;
+        }
+
+        .login-box button {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 5px;
+            background: #5865f2;
+            color: #fff;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .login-box button:hover {
+            background: #4752c4;
+        }
+
+        #app {
+            display: none;
+            height: 100vh;
+            flex-direction: column;
+        }
+
+        #header {
+            background: #202225;
+            padding: 15px 20px;
+            border-bottom: 1px solid #1e1e1e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        #header h2 {
+            color: #fff;
+        }
+
+        #user-info {
+            color: #b9bbbe;
+            font-size: 14px;
+        }
+
+        #main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        #channels {
+            width: 240px;
+            background: #2f3136;
+            padding: 20px 10px;
+            overflow-y: auto;
+        }
+
+        .channel {
+            padding: 10px 15px;
+            margin: 5px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .channel:hover {
+            background: #393c43;
+        }
+
+        .channel.active {
+            background: #5865f2;
+            color: #fff;
+        }
+
+        #chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #36393f;
+        }
+
+        #voice-controls {
+            background: #202225;
+            padding: 15px 20px;
+            border-bottom: 1px solid #1e1e1e;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        #voice-controls button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        #join-voice {
+            background: #3ba55d;
+            color: #fff;
+        }
+
+        #join-voice:hover {
+            background: #2d7d46;
+        }
+
+        #leave-voice {
+            background: #ed4245;
+            color: #fff;
+            display: none;
+        }
+
+        #leave-voice:hover {
+            background: #c03537;
+        }
+
+        #mute-btn {
+            background: #4f545c;
+            color: #fff;
+            display: none;
+        }
+
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            padding: 10px;
+            background: #2f3136;
+            border-radius: 5px;
+        }
+
+        .message-user {
+            font-weight: bold;
+            color: #5865f2;
+            margin-bottom: 5px;
+        }
+
+        .message-time {
+            font-size: 11px;
+            color: #72767d;
+            margin-left: 10px;
+        }
+
+        .message-text {
+            color: #dcddde;
+        }
+
+        #message-input-area {
+            padding: 20px;
+            background: #40444b;
+            display: flex;
+            gap: 10px;
+        }
+
+        #message-input {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            background: #202225;
+            color: #fff;
+            font-size: 14px;
+        }
+
+        #send-btn {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 5px;
+            background: #5865f2;
+            color: #fff;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        #send-btn:hover {
+            background: #4752c4;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .status-online {
+            background: #3ba55d;
+        }
+
+        .status-voice {
+            background: #5865f2;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        #users-in-voice {
+            color: #b9bbbe;
+            font-size: 13px;
+            margin-left: 10px;
+        }
+
+        @media (max-width: 768px) {
+            #channels {
+                width: 80px;
+            }
+            .channel {
+                font-size: 12px;
+                padding: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Pantalla de login -->
+    <div id="login-screen">
+        <div class="login-box">
+            <h1>🎮 Chat con Voz</h1>
+            <input type="text" id="username-input" placeholder="Elige tu nombre" maxlength="20">
+            <button onclick="login()">Entrar</button>
+        </div>
+    </div>
+
+    <!-- Aplicación principal -->
+    <div id="app">
+        <div id="header">
+            <h2 id="current-channel">Selecciona un canal</h2>
+            <div id="user-info"></div>
+        </div>
+
+        <div id="main-content">
+            <div id="channels">
+                <h3 style="color: #8e9297; margin-bottom: 15px; font-size: 12px;">CANALES</h3>
+            </div>
+
+            <div id="chat-area">
+                <div id="voice-controls">
+                    <button id="join-voice" onclick="joinVoice()">🎤 Unirse a voz</button>
+                    <button id="leave-voice" onclick="leaveVoice()">🔇 Salir de voz</button>
+                    <button id="mute-btn" onclick="toggleMute()">🎤 Mutear</button>
+                    <span id="users-in-voice"></span>
+                </div>
+
+                <div id="messages"></div>
+
+                <div id="message-input-area">
+                    <input type="text" id="message-input" placeholder="Escribe un mensaje...">
+                    <button id="send-btn" onclick="sendMessage()">Enviar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let userId;
+        let userName;
+        let currentRoom;
+        let inVoice = false;
+        let isMuted = false;
+        let localStream;
+        let peerConnections = new Map();
+
+        function login() {
+            const name = document.getElementById('username-input').value.trim();
+            if (!name) {
+                alert('Por favor ingresa un nombre');
+                return;
+            }
+
+            userName = name;
+            userId = localStorage.getItem('userId') || null;
+
+            // Conectar al servidor con configuración robusta
+            const serverUrl = window.location.origin;
+            socket = io(serverUrl, {
+                transports: ['websocket', 'polling'],
+                upgrade: true,
+                rememberUpgrade: true,
+                timeout: 10000,
+                reconnection: true,
+                reconnectionAttempts: 5,
+                reconnectionDelay: 1000
+            });
+            
+            console.log('Intentando conectar a:', serverUrl);
+
+            socket.on('connect', () => {
+                socket.emit('register', { userId, name: userName });
+            });
+
+            socket.on('connect_error', (error) => {
+                console.error('Error de conexión:', error);
+                alert('No se pudo conectar al servidor.\n\nVerifica:\n1. El servidor está corriendo\n2. Estás en la misma red WiFi\n3. La IP es correcta: ' + serverUrl);
+            });
+            
+            socket.on('connect_timeout', () => {
+                console.error('Timeout de conexión');
+                alert('La conexión tardó demasiado. Verifica tu red.');
+            });
+
+            socket.on('registered', (data) => {
+                userId = data.userId;
+                localStorage.setItem('userId', userId);
+                
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('app').style.display = 'flex';
+                document.getElementById('user-info').textContent = `👤 ${userName} | ID: ${userId.substring(0, 8)}`;
+
+                // Crear lista de canales
+                const channelsDiv = document.getElementById('channels');
+                data.rooms.forEach(room => {
+                    const channelDiv = document.createElement('div');
+                    channelDiv.className = 'channel';
+                    channelDiv.textContent = `# ${room}`;
+                    channelDiv.onclick = () => joinRoom(room);
+                    channelsDiv.appendChild(channelDiv);
+                });
+
+                // Unirse al primer canal automáticamente
+                if (data.rooms.length > 0) {
+                    joinRoom(data.rooms[0]);
+                }
+            });
+
+            socket.on('message-history', (messages) => {
+                const messagesDiv = document.getElementById('messages');
+                messagesDiv.innerHTML = '';
+                messages.forEach(msg => displayMessage(msg));
+            });
+
+            socket.on('chat-message', (msg) => {
+                displayMessage(msg);
+            });
+
+            socket.on('user-joined', (data) => {
+                addSystemMessage(`${data.name} se unió al canal`);
+            });
+
+            socket.on('user-left', (data) => {
+                addSystemMessage(`${data.name} salió del canal`);
+            });
+
+            // WebRTC signaling
+            socket.on('voice-offer', async (data) => {
+                await handleVoiceOffer(data);
+            });
+
+            socket.on('voice-answer', async (data) => {
+                await handleVoiceAnswer(data);
+            });
+
+            socket.on('ice-candidate', async (data) => {
+                await handleIceCandidate(data);
+            });
+        }
+
+        function joinRoom(roomName) {
+            currentRoom = roomName;
+            socket.emit('join-room', roomName);
+            document.getElementById('current-channel').textContent = `# ${roomName}`;
+
+            // Actualizar canales activos
+            document.querySelectorAll('.channel').forEach(ch => {
+                ch.classList.remove('active');
+                if (ch.textContent === `# ${roomName}`) {
+                    ch.classList.add('active');
+                }
+            });
+        }
+
+        function displayMessage(msg) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            
+            const time = new Date(msg.timestamp).toLocaleTimeString();
+            messageDiv.innerHTML = `
+                <div class="message-user">
+                    <span class="status-indicator status-online"></span>
+                    ${msg.user}
+                    <span class="message-time">${time}</span>
+                </div>
+                <div class="message-text">${escapeHtml(msg.message)}</div>
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function addSystemMessage(text) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            messageDiv.style.background = '#2c2f33';
+            messageDiv.style.fontStyle = 'italic';
+            messageDiv.innerHTML = `<div class="message-text">ℹ️ ${text}</div>`;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('message-input');
+            const message = input.value.trim();
+            
+            if (message && socket) {
+                socket.emit('chat-message', message);
+                input.value = '';
+            }
+        }
+
+        // Enter para enviar mensaje
+        document.addEventListener('DOMContentLoaded', () => {
+            const input = document.getElementById('message-input');
+            if (input) {
+                input.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') sendMessage();
+                });
+            }
+        });
+
+        async function joinVoice() {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                inVoice = true;
+                
+                document.getElementById('join-voice').style.display = 'none';
+                document.getElementById('leave-voice').style.display = 'inline-block';
+                document.getElementById('mute-btn').style.display = 'inline-block';
+                document.getElementById('users-in-voice').innerHTML = '<span class="status-indicator status-voice"></span>En canal de voz';
+                
+                addSystemMessage('Te uniste al canal de voz');
+            } catch (err) {
+                alert('No se pudo acceder al micrófono: ' + err.message);
+            }
+        }
+
+        function leaveVoice() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+            
+            peerConnections.forEach(pc => pc.close());
+            peerConnections.clear();
+            
+            inVoice = false;
+            isMuted = false;
+            
+            document.getElementById('join-voice').style.display = 'inline-block';
+            document.getElementById('leave-voice').style.display = 'none';
+            document.getElementById('mute-btn').style.display = 'none';
+            document.getElementById('users-in-voice').textContent = '';
+            
+            addSystemMessage('Saliste del canal de voz');
+        }
+
+        function toggleMute() {
+            if (!localStream) return;
+            
+            isMuted = !isMuted;
+            localStream.getAudioTracks().forEach(track => {
+                track.enabled = !isMuted;
+            });
+            
+            const btn = document.getElementById('mute-btn');
+            btn.textContent = isMuted ? '🔇 Desactivar mute' : '🎤 Mutear';
+            btn.style.background = isMuted ? '#ed4245' : '#4f545c';
+        }
+
+        async function handleVoiceOffer(data) {
+            // Implementación básica de WebRTC (simplificada para el prototipo)
+            console.log('Voice offer received from:', data.from);
+        }
+
+        async function handleVoiceAnswer(data) {
+            console.log('Voice answer received from:', data.from);
+        }
+
+        async function handleIceCandidate(data) {
+            console.log('ICE candidate received from:', data.from);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
